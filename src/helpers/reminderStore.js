@@ -50,6 +50,11 @@ const snooze = db.prepare(`
   UPDATE reminders SET nextRun = ?
   WHERE userId = ? AND id = ? AND completedAt IS NULL
 `);
+const edit = db.prepare(`
+  UPDATE reminders SET message = ?
+  WHERE userId = ? AND id = ? AND nextRun IS NOT NULL
+`);
+
 const clear = db.prepare("DELETE FROM reminders WHERE userId = ? AND completedAt IS NOT NULL");
 
 function readReminder(row) {
@@ -142,7 +147,14 @@ function clearCompletedReminders(userId) {
   return clear.run(userId).changes;
 }
 
+function editReminder(userId, reminderId, message) {
+  if (typeof message !== "string" || !message.trim()) return false;
+  if (message.trim().length > 200) return false;
+  return edit.run(message.trim(), userId, reminderId).changes > 0;
+}
+
 module.exports = {
+  editReminder,
   addReminder,
   getUpcomingReminders,
   getDueReminders,
