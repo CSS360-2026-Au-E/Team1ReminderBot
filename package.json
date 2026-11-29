@@ -7,8 +7,8 @@
     "start": "npm run build && node -r dotenv/config build/app.js",
     "dev": "nodemon",
     "prod": "node build/app.js",
-    "test": "mocha -r esbuild-runner/register ./tests/*.spec.js --exit",
-    "test:coverage": "c8 --reporter=text --all --include='src/helpers/reminderTime.js' mocha -r esbuild-runner/register ./tests/*.spec.js --exit"
+    "test": "REMINDER_DB_PATH=:memory: mocha -r esbuild-runner/register ./tests/*.spec.js --exit",
+    "test:coverage": "REMINDER_DB_PATH=:memory: c8 --reporter=text --all --include='src/helpers/reminderTime.js' mocha -r esbuild-runner/register ./tests/*.spec.js --exit"
   },
   "keywords": [
     "discord",

@@ -1,21 +1,64 @@
-const DAY = 24 * 60 * 60 * 1000;
-const WEEK = 7 * DAY;
+const { randomUUID } = require("node:crypto");
+const { mkdirSync } = require("node:fs");
+const { dirname } = require("node:path");
+const { DatabaseSync } = require("node:sqlite");
 
-// Temporary storage while the bot is running.
-const reminders = [];
+const DAY = 24 * 60 * 60 * 1000;
+const repeatIntervals = { daily: DAY, weekly: 7 * DAY };
+const databasePath = process.env.REMINDER_DB_PATH || "data/reminders.sqlite";
+
+if (databasePath !== ":memory:") {
+  mkdirSync(dirname(databasePath), { recursive: true });
+}
+
+const db = new DatabaseSync(databasePath);
+db.exec(`
+  CREATE TABLE IF NOT EXISTS reminders (
+    id TEXT PRIMARY KEY,
+    userId TEXT NOT NULL,
+    message TEXT NOT NULL,
+    nextRun INTEGER,
+    repeat TEXT NOT NULL,
+    history TEXT NOT NULL DEFAULT '[]',
+    completedAt INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS reminders_by_user ON reminders (userId);
+  CREATE INDEX IF NOT EXISTS reminders_by_next_run ON reminders (nextRun)
+    WHERE nextRun IS NOT NULL;
+`);
+
+const insert = db.prepare(`
+  INSERT INTO reminders (id, userId, message, nextRun, repeat)
+  VALUES (?, ?, ?, ?, ?)
+`);
+const byUser = db.prepare("SELECT * FROM reminders WHERE userId = ? ORDER BY rowid");
+const upcoming = db.prepare(`
+  SELECT * FROM reminders WHERE userId = ? AND nextRun IS NOT NULL ORDER BY rowid
+`);
+const due = db.prepare("SELECT * FROM reminders WHERE nextRun <= ? ORDER BY nextRun, rowid");
+const currentSchedule = db.prepare("SELECT nextRun FROM reminders WHERE id = ?");
+const all = db.prepare("SELECT * FROM reminders ORDER BY rowid");
+const complete = db.prepare(`
+  UPDATE reminders SET nextRun = NULL, completedAt = ?
+  WHERE userId = ? AND id = ? AND nextRun IS NOT NULL
+`);
+const fire = db.prepare(`
+  UPDATE reminders SET nextRun = ?, history = ?
+  WHERE id = ? AND nextRun = ?
+`);
+const snooze = db.prepare(`
+  UPDATE reminders SET nextRun = ?
+  WHERE userId = ? AND id = ? AND completedAt IS NULL
+`);
+const clear = db.prepare("DELETE FROM reminders WHERE userId = ? AND completedAt IS NOT NULL");
+
+function readReminder(row) {
+  return { ...row, history: JSON.parse(row.history) };
+}
 
 function addReminder(userId, message, time, repeat = "none") {
-  const reminder = {
-    id: `${Date.now()}-${Math.random()}`,
-    userId,
-    message,
-    nextRun: new Date(time).getTime(),
-    repeat,
-    history: [],
-    completedAt: null,
-  };
-
-  if (!Number.isFinite(reminder.nextRun)) {
+  const nextRun = new Date(time).getTime();
+  if (!Number.isFinite(nextRun)) {
     throw new Error("Invalid reminder date");
   }
 
@@ -23,132 +66,87 @@ function addReminder(userId, message, time, repeat = "none") {
     throw new Error("Invalid repeat option");
   }
 
-  reminders.push(reminder);
-  return reminder;
+  const id = randomUUID();
+  insert.run(id, userId, message, nextRun, repeat);
+  return { id, userId, message, nextRun, repeat, history: [], completedAt: null };
 }
 
 function getUpcomingReminders(userId) {
-  return reminders.filter(
-    (reminder) =>
-      reminder.userId === userId &&
-      reminder.nextRun !== null
-  );
+  return upcoming.all(userId).map(readReminder);
+}
+
+function getDueReminders(now = Date.now()) {
+  return due.all(now).map(readReminder);
+}
+
+function isReminderStillScheduled(reminder) {
+  return currentSchedule.get(reminder.id)?.nextRun === reminder.nextRun;
 }
 
 function getPastReminders(userId) {
-  return reminders
-    .filter((reminder) => reminder.userId === userId)
-    .flatMap((reminder) => [
-      ...reminder.history.map((time) => ({
-        message: reminder.message,
-        time,
-        status: "sent",
-      })),
-      ...(reminder.completedAt
-        ? [
-            {
-              message: reminder.message,
-              time: reminder.completedAt,
-              status: "done",
-            },
-          ]
-        : []),
-    ]);
+  return byUser.all(userId).map(readReminder).flatMap((reminder) => [
+    ...reminder.history.map((time) => ({
+      message: reminder.message,
+      time,
+      status: "sent",
+    })),
+    ...(reminder.completedAt !== null
+      ? [{ message: reminder.message, time: reminder.completedAt, status: "done" }]
+      : []),
+  ]);
 }
 
 function markReminderDone(userId, reminderId) {
-  const reminder = reminders.find(
-    (item) =>
-      item.id === reminderId &&
-      item.userId === userId &&
-      item.nextRun !== null
-  );
-
-  if (!reminder) return false;
-
-  reminder.nextRun = null;
-  reminder.completedAt = Date.now();
-  return true;
+  return complete.run(Date.now(), userId, reminderId).changes > 0;
 }
 
-function markReminderFired(reminder) {
-  if (reminder.nextRun === null) return;
+function markReminderFired(reminder, now = Date.now()) {
+  const { id, nextRun, repeat, history } = reminder;
+  if (nextRun === null) return;
 
-  reminder.history.push(reminder.nextRun);
+  const interval = repeatIntervals[repeat];
+  const nextOccurrence = interval
+    ? nextRun + Math.max(1, Math.floor((now - nextRun) / interval) + 1) * interval
+    : null;
 
-  if (reminder.repeat === "daily") {
-    reminder.nextRun += DAY;
-  } else if (reminder.repeat === "weekly") {
-    reminder.nextRun += WEEK;
-  } else {
-    reminder.nextRun = null;
-  }
+  // A snooze or completion can change the schedule while the Discord send is pending.
+  fire.run(nextOccurrence, JSON.stringify([...history, nextRun]), id, nextRun);
 }
 
 function snoozeReminder(userId, reminderId, minutes = 5) {
-  const reminder = reminders.find(
-    (item) => item.id === reminderId && item.userId === userId
-  );
-
-  if (!reminder || reminder.completedAt !== null) return false;
   if (!Number.isFinite(minutes) || minutes <= 0) return false;
-
-  reminder.nextRun = Date.now() + minutes * 60 * 1000;
-  return true;
+  return snooze.run(Date.now() + minutes * 60 * 1000, userId, reminderId).changes > 0;
 }
 
 function getReminderStats(userId) {
-  const userReminders = reminders.filter(
-    (reminder) => reminder.userId === userId
-  );
-
-  const pending = userReminders.filter(
-    (reminder) => reminder.nextRun !== null
-  ).length;
-
-  const completed = userReminders.filter(
-    (reminder) => reminder.completedAt !== null
-  ).length;
-
+  const reminders = byUser.all(userId);
+  const pending = reminders.filter((reminder) => reminder.nextRun !== null).length;
+  const completed = reminders.filter((reminder) => reminder.completedAt !== null).length;
   return { pending, completed };
 }
 
 function getAllReminders() {
-  return reminders;
+  return all.all().map(readReminder);
 }
 
 function searchReminders(userId, keyword) {
-  if (typeof keyword !== "string" || !keyword.trim()) {
-    return [];
-  }
+  if (typeof keyword !== "string" || !keyword.trim()) return [];
 
-  return reminders.filter(
-    (reminder) =>
-      reminder.userId === userId &&
-      reminder.message.toLowerCase().includes(keyword.trim().toLowerCase())
-  );
+  const query = keyword.trim().toLowerCase();
+  return byUser.all(userId)
+    .filter((reminder) => reminder.message.toLowerCase().includes(query))
+    .map(readReminder);
 }
 
-
 function clearCompletedReminders(userId) {
-  let cleared = 0;
-
-  for (let i = reminders.length - 1; i >= 0; i--) {
-    if (
-      reminders[i].userId === userId &&
-      reminders[i].completedAt !== null
-    ) {
-      reminders.splice(i, 1);
-      cleared++;
-    }
-  }
-
-  return cleared;
+  return clear.run(userId).changes;
 }
 
 module.exports = {
   addReminder,
   getUpcomingReminders,
+  getDueReminders,
+  isReminderStillScheduled,
   getPastReminders,
   markReminderDone,
   markReminderFired,

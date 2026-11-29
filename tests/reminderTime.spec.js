@@ -1,6 +1,8 @@
 import { expect } from "chai";
 import { parseOffsets, parseDateInZone, buildReminderTimes } from "../src/helpers/reminderTime";
 import remind from "../src/commands/reminder";
+import interactions from "../src/events/interactionCreate";
+import { reminderCalendar } from "../src/helpers/reminderCalendar";
 import store from "../src/helpers/reminderStore.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -69,27 +71,91 @@ describe("reminder times", () => {
 describe("/reminder", () => {
   const fakeInteraction = (userId, values) => {
     const replies = [];
-    const get = (name) => (values[name] === undefined ? null : values[name]);
     return {
       replies,
       user: { id: userId },
-      options: { getString: get, getInteger: get },
+      customId: values.customId ?? "reminder:create",
+      isStringSelectMenu: () => false,
+      isButton: () => false,
+      isModalSubmit: () => true,
+      fields: {
+        getTextInputValue: (name) => values[name] ?? "",
+        getStringSelectValues: (name) => values[name] ? [values[name]] : [],
+      },
       reply: async (message) => replies.push(message),
     };
   };
 
-  it("saves one reminder per time and lists them", async () => {
-    const interaction = fakeInteraction("remind-test", { message: "Exam", amount: 3, unit: "day", before: "1d, 2h" });
-    await remind.execute(interaction);
+  const submit = (interaction) => interactions.execute(interaction, {
+    commands: new Map([["reminder", remind]]),
+  });
+
+  it("keeps a quick reminder form with an early unit dropdown", async () => {
+    expect(remind.data.toJSON().options).to.deep.equal([]);
+    let form;
+    await remind.handleCalendar({ customId: "reminder-calendar:delay", showModal: async (modal) => { form = modal.toJSON(); } });
+    expect(form.custom_id).to.equal("reminder:create");
+    const unit = form.components.find(({ component }) => component.custom_id === "before_unit").component;
+    expect(unit.required).to.equal(false);
+    expect(unit.options.map((option) => option.label)).to.deep.equal(["Seconds", "Minutes", "Hours", "Days"]);
+  });
+
+  it("lists dates from today in a private, navigable month view", async () => {
+    const view = reminderCalendar(undefined, new Date("2026-12-20T07:00:00Z"));
+    expect(view.content).to.include("December 2026");
+    const [dates, navigation] = view.components.map((row) => row.toJSON().components);
+    expect(dates[0].options[0].value).to.equal("2026-12-19");
+    expect(navigation[0].disabled).to.equal(true);
+    expect(navigation[1].custom_id).to.equal("reminder-calendar:month:2027-01");
+    let reply;
+    await remind.execute({ reply: async (message) => { reply = message; } });
+    expect(reply.flags).to.equal(64);
+  });
+
+  it("opens the selected date's hour dropdown and saves the exact Pacific time", async () => {
+    const date = new Date(Date.now() + DAY * 2).toISOString().slice(0, 10);
+    let form;
+    await interactions.execute({
+      isButton: () => false,
+      isModalSubmit: () => false,
+      isStringSelectMenu: () => true,
+      customId: "reminder-calendar:day:0",
+      values: [date],
+      showModal: async (modal) => { form = modal.toJSON(); },
+    }, { commands: new Map([["reminder", remind]]) });
+    expect(form.title).to.include(date);
+    const hour = form.components.find(({ component }) => component.custom_id === "hour").component;
+    expect(hour.options[14]).to.include({ label: "2 PM", value: "14" });
+
+    await submit(fakeInteraction("remind-calendar", { customId: form.custom_id, message: "Exam", hour: "14", minute: "05" }));
+    const [saved] = store.getUpcomingReminders("remind-calendar");
+    expect(saved.nextRun).to.equal(parseDateInZone(date + " 14:05"));
+  });
+
+  it("saves early reminders using the dropdown unit and lists them", async () => {
+    const interaction = fakeInteraction("remind-test", { message: "Exam", when: "3 days", before_amounts: "30, 15", before_unit: "m" });
+    await submit(interaction);
 
     const saved = store.getUpcomingReminders("remind-test");
-    expect(saved.map((r) => r.message)).to.deep.equal(["Exam (1 day before)", "Exam (2 hours before)", "Exam"]);
+    expect(saved.map((r) => r.message)).to.deep.equal(["Exam (30 minutes before)", "Exam (15 minutes before)", "Exam"]);
     expect(interaction.replies[0].content).to.include("I'll DM you");
   });
 
+  it("saves a quick reminder with both early reminder fields blank", async () => {
+    await submit(fakeInteraction("remind-quick", { message: "Study", when: "in 30m" }));
+    expect(store.getUpcomingReminders("remind-quick")).to.have.length(1);
+  });
+
+  it("asks for a unit when early numbers are entered without one", async () => {
+    const interaction = fakeInteraction("remind-unit", { message: "Exam", when: "2 hours", before_amounts: "15" });
+    await submit(interaction);
+    expect(store.getUpcomingReminders("remind-unit")).to.have.length(0);
+    expect(interaction.replies[0].content).to.include("Choose a unit");
+  });
+
   it("explains a bad input and saves nothing", async () => {
-    const interaction = fakeInteraction("remind-bad", { message: "Exam", date: "tomorrow" });
-    await remind.execute(interaction);
+    const interaction = fakeInteraction("remind-bad", { message: "Exam", when: "tomorrow" });
+    await submit(interaction);
 
     expect(store.getUpcomingReminders("remind-bad")).to.have.length(0);
     expect(interaction.replies[0].content).to.include("YYYY-MM-DD");
