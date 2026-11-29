@@ -5,28 +5,16 @@
 
 ```mermaid
 flowchart TD
-    A([Start: /remind command]) --> B[Get amount, unit, and message]
-    B --> C{Missing required options?}
-    C -->|Yes| K[Catch error]
-    C -->|No| D{Valid time unit?}
-    D -->|No| K
-    D -->|Yes| E[Calculate duration]
-    E --> F{Finite duration?}
-    F -->|No| K
-    F -->|Yes| G[Calculate due time]
-    G --> H[Save reminder]
-    H --> I[Send confirmation and log success]
-    I --> J([End])
-    K --> L{Already replied or deferred?}
-    L -->|Yes| M[Send follow-up error]
-    L -->|No| N[Send error reply]
-    M --> J
-    N --> J
+    A([Run /reminder]) --> K[Open private calendar]
+    K --> M[Pick a date or choose a delay]
+    M --> B[Read the submitted message, timing, and optional early pings]
+    B --> C[Build reminder schedule]
+    C -->|Invalid timing| D[Reply with validation error]
+    C -->|Valid timing| E[Save each scheduled reminder]
+    E --> F[Reply with scheduled times]
 ```
 
-### Explanation
-
-This control flow graph shows how our Discord bot creates reminders. First, the bot gets the amount, time unit, and message from the user. It checks if any information is missing and if the time unit and duration are valid. If everything is correct, the bot calculates when the reminder is due, saves it, and sends a confirmation message. If something goes wrong, the bot catches the error and sends an error message to the user.
+The command opens a private calendar. Selecting a date opens a Pacific-time form, and the delay button opens a quick reminder form. The form accepts optional early reminder amounts and offers a unit dropdown. The confirmation lists the scheduled times.
 
 ## System Context Diagram
 
@@ -43,7 +31,7 @@ The architecture keeps concerns separated between the user-facing Discord experi
 flowchart LR
     U[Discord user] -->|/reminders command| D[Discord]
     D -->|command interaction and user ID| C[src/commands/reminders.js]
-    C -->|user ID query| S[(In-memory reminders array)]
+    C -->|user ID query| S[(SQLite reminder database)]
     S -->|active reminders and history| C
     C -->|formatted list with Mark done buttons| D
     D -->|private reminder list| U
@@ -58,7 +46,7 @@ flowchart LR
 ### Explanation
 When a user runs /reminders, Discord sends the interaction and user ID to src/commands/reminders.js. The command requests that user's active reminders and history from src/helpers/reminderStore.js, formats the results, and replies privately with a Mark done button for each active reminder.
 
-When the user clicks Mark done, src/events/interactionCreate.js routes the button interaction to the reminders command. The store checks that the reminder belongs to the clicking user, removes it from the active list, and records when it was marked done. The bot refreshes the private list to show the updated state. Reminder data is held in memory and is lost when the bot restarts.
+When the user clicks Mark done, src/events/interactionCreate.js routes the button interaction to the reminders command. The store checks that the reminder belongs to the clicking user, removes it from the active list, and records when it was marked done. The bot refreshes the private list to show the updated state. The SQLite database preserves reminder state across restarts. Docker deployments mount a persistent volume for the database.
 
 ## Activity Diagram – User Reminder Process
 

@@ -1,4 +1,4 @@
-FROM node:18-bullseye as builder
+FROM node:24-bookworm as builder
 
 WORKDIR /app
 
@@ -10,11 +10,12 @@ COPY . .
 
 RUN npm run build
 
-FROM node:18-bullseye as prod
+FROM node:24-bookworm as prod
 
 WORKDIR /app
 
 ENV NODE_ENV=production
+ENV REMINDER_DB_PATH=/data/reminders.sqlite
 
 COPY package*.json ./
 COPY --from=builder /app/build /app/build

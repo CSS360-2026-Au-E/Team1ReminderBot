@@ -1,3 +1,4 @@
+import { calendarId } from "../helpers/reminderCalendar.js";
 import reminderStore from "../helpers/reminderStore.js";
 const event = {
   name: "interactionCreate",
@@ -58,15 +59,21 @@ const event = {
       return;
     }
 
-    if (!interaction.isChatInputCommand()) return;
+    const isForm = interaction.isModalSubmit();
+    const isCalendar = (interaction.isButton() || interaction.isStringSelectMenu()) &&
+      interaction.customId.startsWith(calendarId);
+    if (!isForm && !isCalendar && !interaction.isChatInputCommand()) return;
 
-    const command = client.commands.get(interaction.commandName);
-    if (!command) return;
+    const commandName = (isForm || isCalendar) ? "reminder" : interaction.commandName;
+    const command = client.commands.get(commandName);
+    if (!command || (isForm && !command.isReminderForm(interaction.customId))) return;
 
     try {
-      await command.execute(interaction);
+      if (isForm) await command.handleForm(interaction);
+      else if (isCalendar) await command.handleCalendar(interaction);
+      else await command.execute(interaction);
     } catch (error) {
-      console.error(`Error running /${interaction.commandName}:`, error);
+      console.error(`Error running /${commandName}:`, error);
       const reply = {
         content: "Something went wrong running that command.",
         ephemeral: true,

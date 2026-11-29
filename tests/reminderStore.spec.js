@@ -1,5 +1,9 @@
 
 import { strict as assert } from "node:assert";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import store from "../src/helpers/reminderStore.js";
 
 describe("Reminder history and recurrence", function () {
@@ -29,7 +33,7 @@ describe("Reminder history and recurrence", function () {
     const firstRun = reminder.nextRun;
     store.markReminderFired(reminder);
 
-    assert.equal(reminder.nextRun - firstRun, 86400000);
+    assert.equal(store.getUpcomingReminders(reminder.userId)[0].nextRun - firstRun, 86400000);
   });
 
   it("schedules the next weekly reminder", function () {
@@ -43,7 +47,7 @@ describe("Reminder history and recurrence", function () {
     const firstRun = reminder.nextRun;
     store.markReminderFired(reminder);
 
-    assert.equal(reminder.nextRun - firstRun, 604800000);
+    assert.equal(store.getUpcomingReminders(reminder.userId)[0].nextRun - firstRun, 604800000);
   });
 });
 
@@ -58,17 +62,18 @@ describe("Reminder history and recurrence", function () {
     const scheduledTime = reminder.nextRun;
 
     assert.equal(store.markReminderDone("another-user", reminder.id), false);
-    assert.equal(reminder.nextRun, scheduledTime);
+    assert.equal(store.getUpcomingReminders(userId)[0].nextRun, scheduledTime);
 
     assert.equal(store.markReminderDone(userId, reminder.id), true);
-    assert.equal(reminder.nextRun, null);
-    assert.ok(reminder.completedAt);
+    const savedReminder = store.getAllReminders().find((item) => item.id === reminder.id);
+    assert.equal(savedReminder.nextRun, null);
+    assert.ok(savedReminder.completedAt);
 
     assert.equal(store.getUpcomingReminders(userId).length, 0);
     assert.deepEqual(store.getPastReminders(userId), [
       {
         message: "Finish architecture guide",
-        time: reminder.completedAt,
+        time: savedReminder.completedAt,
         status: "done",
       },
     ]);
@@ -148,8 +153,47 @@ describe("Clear completed reminders", function () {
     store.markReminderDone(otherUser, other.id);
 
     assert.equal(store.clearCompletedReminders(userId), 1);
-    assert.ok(store.getAllReminders().includes(pending));
-    assert.ok(store.getAllReminders().includes(other));
-    assert.ok(!store.getAllReminders().includes(completed));
+    const ids = store.getAllReminders().map((reminder) => reminder.id);
+    assert.ok(ids.includes(pending.id));
+    assert.ok(ids.includes(other.id));
+    assert.ok(!ids.includes(completed.id));
+  });
+});
+
+describe("Reminder persistence", function () {
+  it("restores schedules and history in a fresh process", function () {
+    const directory = mkdtempSync(join(tmpdir(), "reminder-bot-"));
+    const env = { ...process.env, REMINDER_DB_PATH: join(directory, "reminders.sqlite") };
+    const runStore = (code) => execFileSync(process.execPath, ["-e",
+      'const store = require("./src/helpers/reminderStore.js");' + code,
+    ], { env, encoding: "utf8" });
+
+    try {
+      runStore(`
+        const day = 86400000;
+        const recurring = store.addReminder("user", "Daily", 1000, "daily");
+        store.markReminderFired(recurring, 1000 + 2 * day);
+        const snoozed = store.addReminder("user", "Snoozed", 1000);
+        store.snoozeReminder("user", snoozed.id);
+        const completed = store.addReminder("user", "Completed", 1000);
+        store.markReminderDone("user", completed.id);
+      `);
+      const restored = JSON.parse(runStore(`
+        console.log(JSON.stringify({
+          upcoming: store.getUpcomingReminders("user"),
+          due: store.getDueReminders(1000 + 3 * 86400000),
+          history: store.getPastReminders("user"),
+        }));
+      `));
+      assert.deepEqual(restored.upcoming.map((item) => item.message), ["Daily", "Snoozed"]);
+      assert.equal(restored.due.length, 1);
+      assert.equal(restored.due[0].id, restored.upcoming[0].id);
+      assert.equal(restored.due[0].nextRun, 1000 + 3 * 86400000);
+      assert.ok(restored.upcoming[1].nextRun > Date.now());
+      assert.deepEqual(restored.history.map((entry) => entry.status), ["sent", "done"]);
+      assert.equal(restored.history[0].time, 1000);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
