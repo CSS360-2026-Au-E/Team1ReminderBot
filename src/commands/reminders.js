@@ -65,7 +65,7 @@ function createReply(userId, requestedPage = 0) {
   }
 
   return {
-    content: `**Upcoming Reminders** (${page + 1}/${pageCount})\n${upcomingText}\n\n**Past Reminders**\n${pastText}`,
+    content: `**Upcoming Reminders** (${page + 1}/${pageCount})\nTotal upcoming reminders: ${upcoming.length}\n${upcomingText}\n\n**Past Reminders**\n${pastText}`,
     components,
     ephemeral: true,
   };
