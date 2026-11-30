@@ -26,8 +26,10 @@ function readTiming(text) {
   return { amount: Number(duration[1]), unit: units[duration[2][0].toLowerCase()] };
 }
 
-function readBefore(fields) {
+function readBefore(fields, date) {
   const amounts = (fields.getTextInputValue("before_amounts") ?? "").trim();
+  if (date) return amounts;
+
   const unit = fields.getStringSelectValues("before_unit")?.[0];
 
   if (!amounts) {
@@ -52,10 +54,9 @@ function readDateAndTime(fields, date) {
   return { date: `${date} ${hour}:${minute.padStart(2, "0")}` };
 }
 
-function reminderForm(date, place = "") {
-  const suffix = place ? "|" + place : "";
+function reminderForm(date) {
   const form = new ModalBuilder()
-    .setCustomId((date ? `${formId}:${date}` : formId) + suffix)
+    .setCustomId(date ? `${formId}:${date}` : formId)
     .setTitle(date ? `Set a time for ${date}` : "Set a reminder after a delay")
     .addLabelComponents(new LabelBuilder().setLabel("What should I remind you about?")
       .setTextInputComponent(new TextInputBuilder()
@@ -82,61 +83,64 @@ function reminderForm(date, place = "") {
         .setPlaceholder("30 minutes").setMaxLength(60)));
   }
 
-  return form.addLabelComponents(
-    new LabelBuilder().setLabel("Early reminder amounts (optional)")
-      .setDescription(`Enter up to ${MAX_OFFSETS} numbers separated by commas.`)
+  form.addLabelComponents(
+    new LabelBuilder().setLabel("Early reminders (optional)")
+      .setDescription(date
+        ? `Enter up to ${MAX_OFFSETS} offsets with units (s, m, h, d), separated by commas.`
+        : `Enter up to ${MAX_OFFSETS} numbers separated by commas.`)
       .setTextInputComponent(new TextInputBuilder()
         .setCustomId("before_amounts").setStyle(TextInputStyle.Short)
-        .setPlaceholder("15 or 15, 30").setMaxLength(60).setRequired(false)),
-    new LabelBuilder().setLabel("Early reminder unit")
+        .setPlaceholder(date ? "15m, 1h" : "15 or 15, 30").setMaxLength(60).setRequired(false)),
+  );
+
+  if (!date) {
+    form.addLabelComponents(new LabelBuilder().setLabel("Early reminder unit")
       .setStringSelectMenuComponent(new StringSelectMenuBuilder()
         .setCustomId("before_unit").setPlaceholder("Choose a unit for the amounts above")
-        .setRequired(false).setMinValues(0).addOptions(beforeUnits)),
+        .setRequired(false).setMinValues(0).addOptions(beforeUnits)));
+  }
+
+  return form.addLabelComponents(
+    new LabelBuilder().setLabel("Place (optional)")
+      .setTextInputComponent(new TextInputBuilder()
+        .setCustomId("place").setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(false)),
   );
 }
 
 const command = {
   data: new SlashCommandBuilder()
     .setName("reminder")
-    .setDescription("Open a form to schedule a reminder.")
-    .addStringOption(option => option
-      .setName("place")
-      .setDescription("Optional place for this reminder")
-      .setMaxLength(60)
-      .setRequired(false)),
+    .setDescription("Open a form to schedule a reminder."),
 
   execute: openReminderCalendar,
 
   isReminderForm(customId) {
-    return customId.split("|")[0] === formId || customId.startsWith(`${formId}:`);
+    return customId === formId || customId.startsWith(`${formId}:`);
   },
 
   async handleCalendar(interaction) {
-    const [base, ...parts] = interaction.customId.split("|");
-    const place = parts.join("|");
-    const [action, value] = base.slice(calendarId.length).split(":");
+    const [action, value] = interaction.customId.slice(calendarId.length).split(":");
     if (action === "month") {
-      await interaction.update(reminderCalendar(value, new Date(), place));
+      await interaction.update(reminderCalendar(value));
     } else if (action === "day") {
-      await interaction.showModal(reminderForm(interaction.values[0], place));
+      await interaction.showModal(reminderForm(interaction.values[0]));
     } else if (action === "delay") {
-      await interaction.showModal(reminderForm(undefined, place));
+      await interaction.showModal(reminderForm());
     }
   },
 
   async handleForm(interaction) {
     const { fields } = interaction;
-    const [base, ...parts] = interaction.customId.split("|");
-    const place = parts.join("|").trim() || null;
-    const date = base.slice(formId.length + 1);
+    const date = interaction.customId.slice(formId.length + 1);
     const message = fields.getTextInputValue("message").trim();
+    const place = (fields.getTextInputValue("place") ?? "").trim();
 
     let plan;
     try {
       if (!message) throw new Error("Enter something to be reminded about.");
       plan = buildReminderTimes({
         ...(date ? readDateAndTime(fields, date) : readTiming(fields.getTextInputValue("when").trim())),
-        before: readBefore(fields),
+        before: readBefore(fields, date),
       });
     } catch (error) {
       await interaction.reply({

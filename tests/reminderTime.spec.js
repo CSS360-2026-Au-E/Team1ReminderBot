@@ -91,12 +91,11 @@ describe("/reminder", () => {
   });
 
   it("keeps a quick reminder form with an early unit dropdown", async () => {
-    expect(remind.data.toJSON().options[0]).to.include({
-      name: "place", required: false
-    });
+    expect(remind.data.toJSON().options).to.deep.equal([]);
     let form;
     await remind.handleCalendar({ customId: "reminder-calendar:delay", showModal: async (modal) => { form = modal.toJSON(); } });
     expect(form.custom_id).to.equal("reminder:create");
+    expect(form.components).to.have.lengthOf(5);
     const unit = form.components.find(({ component }) => component.custom_id === "before_unit").component;
     expect(unit.required).to.equal(false);
     expect(unit.options.map((option) => option.label)).to.deep.equal(["Seconds", "Minutes", "Hours", "Days"]);
@@ -126,12 +125,21 @@ describe("/reminder", () => {
       showModal: async (modal) => { form = modal.toJSON(); },
     }, { commands: new Map([["reminder", remind]]) });
     expect(form.title).to.include(date);
+    expect(form.components).to.have.lengthOf(5);
     const hour = form.components.find(({ component }) => component.custom_id === "hour").component;
     expect(hour.options[14]).to.include({ label: "2 PM", value: "14" });
 
-    await submit(fakeInteraction("remind-calendar", { customId: form.custom_id, message: "Exam", hour: "14", minute: "05" }));
-    const [saved] = store.getUpcomingReminders("remind-calendar");
-    expect(saved.nextRun).to.equal(parseDateInZone(date + " 14:05"));
+    await submit(fakeInteraction("remind-calendar", {
+      customId: form.custom_id,
+      message: "Exam",
+      hour: "14",
+      minute: "05",
+      before_amounts: "15m",
+      place: "Library",
+    }));
+    const eventTime = parseDateInZone(date + " 14:05");
+    const saved = store.getUpcomingRemindersByPlace("remind-calendar", "Library");
+    expect(saved.map((reminder) => reminder.nextRun)).to.deep.equal([eventTime - 15 * 60_000, eventTime]);
   });
 
   it("saves early reminders using the dropdown unit and lists them", async () => {
