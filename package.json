@@ -1,6 +1,6 @@
 {
   "name": "memebot_discord",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "this is a demo project for teaching how to build a discord bot",
   "scripts": {
     "build": "rm -rf build && esbuild src/*.js src/**/*.js --platform=node --format=cjs  --outdir=build --outbase=src",
@@ -20,7 +20,6 @@
   "license": "MIT",
   "dependencies": {
     "ascii-table": "^0.0.9",
-    "axios": "^0.27.2",
     "discord.js": "^14.28.1"
   },
   "devDependencies": {

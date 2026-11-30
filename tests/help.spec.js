@@ -31,8 +31,8 @@ describe("Help command", function () {
   it("provides reminder usage instructions", async function () {
     const response = await getReply();
     assert.ok(response.content.includes("Getting started"));
-    assert.ok(response.content.includes("amount"));
-    assert.ok(response.content.includes("unit"));
+    assert.ok(response.content.includes("calendar"));
+    assert.ok(response.content.includes("After a delay"));
   });
 
   it("displays help privately", async function () {
