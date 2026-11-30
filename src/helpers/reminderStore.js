@@ -27,9 +27,14 @@ db.exec(`
     WHERE nextRun IS NOT NULL;
 `);
 
+if (!db.prepare("PRAGMA table_info(reminders)").all()
+    .some(column => column.name === "place")) {
+  db.exec("ALTER TABLE reminders ADD COLUMN place TEXT");
+}
+
 const insert = db.prepare(`
-  INSERT INTO reminders (id, userId, message, nextRun, repeat)
-  VALUES (?, ?, ?, ?, ?)
+  INSERT INTO reminders (id, userId, message, nextRun, repeat, place)
+  VALUES (?, ?, ?, ?, ?, ?)
 `);
 const byUser = db.prepare("SELECT * FROM reminders WHERE userId = ? ORDER BY rowid");
 const upcoming = db.prepare(`
@@ -62,18 +67,8 @@ function readReminder(row) {
 }
 
 function addReminder(userId, message, time, repeat = "none", place = null) {
-  const reminder = {
-    id: `${Date.now()}-${Math.random()}`,
-    userId,
-    message,
-    place: typeof place === "string" ? place.trim() || null : null,
-    nextRun: new Date(time).getTime(),
-    repeat,
-    history: [],
-    completedAt: null,
-  };
-
-  if (!Number.isFinite(reminder.nextRun)) {
+  const nextRun = new Date(time).getTime();
+  if (!Number.isFinite(nextRun)) {
     throw new Error("Invalid reminder date");
   }
 
@@ -82,47 +77,17 @@ function addReminder(userId, message, time, repeat = "none", place = null) {
   }
 
   const id = randomUUID();
-  insert.run(id, userId, message, nextRun, repeat);
-  return { id, userId, message, nextRun, repeat, history: [], completedAt: null };
+  place = typeof place === "string" ? place.trim() || null : null;
+  insert.run(id, userId, message, nextRun, repeat, place);
+  return { id, userId, message, nextRun, repeat, place, history: [], completedAt: null };
 }
 
 function getUpcomingReminders(userId) {
   return upcoming.all(userId).map(readReminder);
 }
 
-function getUpcomingRemindersByPlace(userId, place) {
-  const normalizedPlace = String(place ?? "").trim().toLowerCase();
-
-  if (!normalizedPlace) return [];
-
-  return reminders.filter(
-    (reminder) =>
-      reminder.userId === userId &&
-      reminder.nextRun !== null &&
-      typeof reminder.place === "string" &&
-      reminder.place.trim().toLowerCase() === normalizedPlace
-  );
-}
-
-function getPastReminders(userId) {
-  return reminders
-    .filter((reminder) => reminder.userId === userId)
-    .flatMap((reminder) => [
-      ...reminder.history.map((time) => ({
-        message: reminder.message,
-        time,
-        status: "sent",
-      })),
-      ...(reminder.completedAt
-        ? [
-            {
-              message: reminder.message,
-              time: reminder.completedAt,
-              status: "done",
-            },
-          ]
-        : []),
-    ]);
+function getDueReminders(now = Date.now()) {
+  return due.all(now).map(readReminder);
 }
 
 function isReminderStillScheduled(reminder) {
@@ -188,6 +153,15 @@ function clearCompletedReminders(userId) {
   return clear.run(userId).changes;
 }
 
+function getUpcomingRemindersByPlace(userId, place) {
+  const normalized = String(place ?? "").trim().toLowerCase();
+  if (!normalized) return [];
+  return getUpcomingReminders(userId).filter(
+    reminder => typeof reminder.place === "string" &&
+      reminder.place.trim().toLowerCase() === normalized
+  );
+}
+
 function editReminder(userId, reminderId, message) {
   if (typeof message !== "string" || !message.trim()) return false;
   if (message.trim().length > 200) return false;
@@ -196,9 +170,9 @@ function editReminder(userId, reminderId, message) {
 
 module.exports = {
   editReminder,
+  getUpcomingRemindersByPlace,
   addReminder,
   getUpcomingReminders,
-  getUpcomingRemindersByPlace,
   getDueReminders,
   isReminderStillScheduled,
   getPastReminders,

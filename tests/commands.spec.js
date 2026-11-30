@@ -135,32 +135,44 @@ describe("slash commands", () => {
   });
 
   it("/reminder saves the selected place", async () => {
-  const userId = "reminder-place-command-test";
-  const replies = [];
+    const userId = "reminder-place-command-test";
+    const replies = [];
+    let calendar;
+    let form;
 
-  const interaction = {
-    user: { id: userId },
-    options: {
-      getString: (name) =>
-        ({
+    await reminder.execute({
+      options: { getString: () => "Library" },
+      reply: async payload => { calendar = payload; }
+    });
+
+    const delay = calendar.components
+      .flatMap(row => row.toJSON().components)
+      .find(component => component.label === "After a delay");
+
+    await reminder.handleCalendar({
+      customId: delay.custom_id,
+      showModal: async modal => { form = modal.toJSON(); }
+    });
+
+    await reminder.handleForm({
+      user: { id: userId },
+      customId: form.custom_id,
+      fields: {
+        getTextInputValue: name => ({
           message: "Return my book",
-          unit: "minute",
-          place: "Library",
-        })[name] ?? null,
-      getInteger: (name) => (name === "amount" ? 1 : null),
-    },
-    reply: async (payload) => replies.push(payload),
-  };
+          when: "1 minute"
+        })[name] ?? "",
+        getStringSelectValues: () => []
+      },
+      reply: async payload => replies.push(payload)
+    });
 
-  await reminder.execute(interaction);
+    const saved = reminderStore.getUpcomingRemindersByPlace(
+      userId, "library"
+    );
 
-  const saved = reminderStore.getUpcomingRemindersByPlace(
-    userId,
-    "library"
-  );
-
-  expect(saved).to.have.length(1);
-  expect(saved[0].message).to.equal("Return my book");
-  expect(replies[0].content).to.include("Library");
+    expect(saved).to.have.length(1);
+    expect(saved[0].message).to.equal("Return my book");
+    expect(replies[0].content).to.include("Library");
   });
 });

@@ -52,9 +52,10 @@ function readDateAndTime(fields, date) {
   return { date: `${date} ${hour}:${minute.padStart(2, "0")}` };
 }
 
-function reminderForm(date) {
+function reminderForm(date, place = "") {
+  const suffix = place ? "|" + place : "";
   const form = new ModalBuilder()
-    .setCustomId(date ? `${formId}:${date}` : formId)
+    .setCustomId((date ? `${formId}:${date}` : formId) + suffix)
     .setTitle(date ? `Set a time for ${date}` : "Set a reminder after a delay")
     .addLabelComponents(new LabelBuilder().setLabel("What should I remind you about?")
       .setTextInputComponent(new TextInputBuilder()
@@ -97,28 +98,37 @@ function reminderForm(date) {
 const command = {
   data: new SlashCommandBuilder()
     .setName("reminder")
-    .setDescription("Open a form to schedule a reminder."),
+    .setDescription("Open a form to schedule a reminder.")
+    .addStringOption(option => option
+      .setName("place")
+      .setDescription("Optional place for this reminder")
+      .setMaxLength(60)
+      .setRequired(false)),
 
   execute: openReminderCalendar,
 
   isReminderForm(customId) {
-    return customId === formId || customId.startsWith(`${formId}:`);
+    return customId.split("|")[0] === formId || customId.startsWith(`${formId}:`);
   },
 
   async handleCalendar(interaction) {
-    const [action, value] = interaction.customId.slice(calendarId.length).split(":");
+    const [base, ...parts] = interaction.customId.split("|");
+    const place = parts.join("|");
+    const [action, value] = base.slice(calendarId.length).split(":");
     if (action === "month") {
-      await interaction.update(reminderCalendar(value));
+      await interaction.update(reminderCalendar(value, new Date(), place));
     } else if (action === "day") {
-      await interaction.showModal(reminderForm(interaction.values[0]));
+      await interaction.showModal(reminderForm(interaction.values[0], place));
     } else if (action === "delay") {
-      await interaction.showModal(reminderForm());
+      await interaction.showModal(reminderForm(undefined, place));
     }
   },
 
   async handleForm(interaction) {
     const { fields } = interaction;
-    const date = interaction.customId.slice(formId.length + 1);
+    const [base, ...parts] = interaction.customId.split("|");
+    const place = parts.join("|").trim() || null;
+    const date = base.slice(formId.length + 1);
     const message = fields.getTextInputValue("message").trim();
 
     let plan;
@@ -138,8 +148,7 @@ const command = {
 
     for (const { time, label } of plan.times) {
       const text = label === "at the event" ? message : `${message} (${label})`;
-      addReminder(interaction.user.id, text, time, "none", place);
-      reminderStore.addReminder(interaction.user.id, text, time);
+      reminderStore.addReminder(interaction.user.id, text, time, "none", place);
     }
 
     const lines = plan.times.map(

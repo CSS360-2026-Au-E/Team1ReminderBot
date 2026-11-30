@@ -91,7 +91,9 @@ describe("/reminder", () => {
   });
 
   it("keeps a quick reminder form with an early unit dropdown", async () => {
-    expect(remind.data.toJSON().options).to.deep.equal([]);
+    expect(remind.data.toJSON().options[0]).to.include({
+      name: "place", required: false
+    });
     let form;
     await remind.handleCalendar({ customId: "reminder-calendar:delay", showModal: async (modal) => { form = modal.toJSON(); } });
     expect(form.custom_id).to.equal("reminder:create");

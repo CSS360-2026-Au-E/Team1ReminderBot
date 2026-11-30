@@ -12,7 +12,8 @@ const dayName = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "sh
 const iso = (date) => date.toISOString().slice(0, 10);
 const monthStart = (month) => new Date(`${month}-01T00:00:00Z`);
 
-export function reminderCalendar(month, now = new Date()) {
+export function reminderCalendar(month, now = new Date(), place = "") {
+  const suffix = place ? "|" + place : "";
   const today = pacificDate.format(now);
   const currentMonth = today.slice(0, 7);
   const start = monthStart(month ?? currentMonth);
@@ -43,17 +44,17 @@ export function reminderCalendar(month, now = new Date()) {
     choices.filter(({ value }) => Number(value.slice(-2)) > 15)].entries()) {
     if (!dates.length) continue;
     components.push(new ActionRowBuilder().addComponents(new StringSelectMenuBuilder()
-      .setCustomId(`${calendarId}day:${index}`)
+      .setCustomId(`${calendarId}day:${index}${suffix}`)
       .setPlaceholder(index === 0 ? "Choose a date from the 1st–15th" : "Choose a date from the 16th onward")
       .addOptions(dates)));
   }
 
   components.push(new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`${calendarId}month:${previous}`)
+    new ButtonBuilder().setCustomId(`${calendarId}month:${previous}${suffix}`)
       .setLabel("Previous month").setStyle(ButtonStyle.Secondary).setDisabled(previous < currentMonth),
-    new ButtonBuilder().setCustomId(`${calendarId}month:${next}`)
+    new ButtonBuilder().setCustomId(`${calendarId}month:${next}${suffix}`)
       .setLabel("Next month").setStyle(ButtonStyle.Secondary).setDisabled(next > lastMonth),
-    new ButtonBuilder().setCustomId(`${calendarId}delay`)
+    new ButtonBuilder().setCustomId(`${calendarId}delay${suffix}`)
       .setLabel("After a delay").setStyle(ButtonStyle.Primary),
   ));
 
@@ -64,5 +65,6 @@ export function reminderCalendar(month, now = new Date()) {
 }
 
 export function openReminderCalendar(interaction) {
-  return interaction.reply({ ...reminderCalendar(), flags: MessageFlags.Ephemeral });
+  const place = interaction.options?.getString("place")?.trim() || "";
+  return interaction.reply({ ...reminderCalendar(undefined, new Date(), place), flags: MessageFlags.Ephemeral });
 }
