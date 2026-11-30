@@ -6,7 +6,7 @@ A Discord bot that helps study groups remember what matters. Set a reminder with
 
 | Command | What it does |
 |---|---|
-| `/reminder` | Opens a Pacific-time calendar. Choose a date to set the time, or select **After a delay** for a quick reminder. For early pings, enter amounts and choose the unit. |
+| `/reminder` | Opens a Pacific-time calendar. Choose a date to set the time, or select **After a delay** for a quick reminder. For calendar reminders, enter early offsets such as 15m or 1h. For quick reminders, enter amounts and choose the unit. Both forms support an optional place. |
 | `/repeatreminder message repeat minutes` | A daily or weekly reminder, starting in a set number of minutes |
 | `/reminders` | View your upcoming and past reminders |
 | `/ping` | Check the bot is online and see its latency |
@@ -17,6 +17,8 @@ A Discord bot that helps study groups remember what matters. Set a reminder with
 | `/reminderstats` | View reminder statistics |
 | `/remindersearch` | Search reminders |
 | `/reminderclear` | Clear completed reminders |
+| `/editreminder` | Edit an upcoming reminder using its ID |
+| `/place-reminders` | View upcoming reminders for a specific place |
 
 The bot also welcomes new members when they join the server.
 
@@ -42,7 +44,7 @@ Run the tests with `npm test`. They use an in-memory database and also run on ev
 ## Project status
 
 - **v1.0 released** for Bot Project Task 3: reminders by time or date, early reminders, recurring reminders, and reminder history.
-- **v2.0 in progress** for Bot Project Task 6: reminders can have a place, and `/place-reminders` shows the caller's upcoming reminders for that place. Users can mark reminders done with `/reminders`.
+- **v2.0 release preparation** for Bot Project Task 6: reminders can have a place, and `/place-reminders` shows the caller's upcoming reminders for that place. Users can mark reminders done, edit reminder messages, search reminders, view statistics, clear completed reminders, and access help and version information. Reminders persist in SQLite.
 
 ## Team members
 
