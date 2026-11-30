@@ -1,48 +1,43 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
-
 import reminderStore from "./reminderStore.js";
 
-const { getUpcomingReminders, markReminderFired } = reminderStore;
-
+const { getDueReminders, isReminderStillScheduled, markReminderFired } = reminderStore;
 let scheduler = null;
 
 export function startReminderScheduler(client) {
   if (scheduler) return;
 
-  scheduler = setInterval(async () => {
-    const reminders = getUpcomingRemindersForAll();
+  async function sendDueReminders() {
+    try {
+      for (const reminder of getDueReminders()) {
+        try {
+          const user = await client.users.fetch(reminder.userId);
+          if (!isReminderStillScheduled(reminder)) continue;
 
-    for (const reminder of reminders) {
-      if (reminder.nextRun > Date.now()) continue;
+          await user.send({
+            content: `⏰ Reminder: ${reminder.message}`,
+            components: [
+              new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                  .setCustomId(`snooze:${reminder.id}:${reminder.nextRun}`)
+                  .setLabel("Snooze 5 min")
+                  .setStyle(ButtonStyle.Secondary)
+              ),
+            ],
+          });
 
-      try {
-        const user = await client.users.fetch(reminder.userId);
-
-        await user.send({
-          content: `⏰ Reminder: ${reminder.message}`,
-          components: [
-            new ActionRowBuilder().addComponents(
-              new ButtonBuilder()
-                .setCustomId(`snooze:${reminder.id}:${reminder.nextRun}`)
-                .setLabel("Snooze 5 min")
-                .setStyle(ButtonStyle.Secondary)
-            ),
-          ],
-        });
-
-        markReminderFired(reminder);
-      } catch (error) {
-        console.error("Failed to send reminder:", error);
+          markReminderFired(reminder);
+        } catch (error) {
+          console.error("Failed to process reminder:", error);
+        }
       }
+    } catch (error) {
+      console.error("Failed to load due reminders:", error);
+    } finally {
+      scheduler = setTimeout(sendDueReminders, 10000);
     }
-  }, 10000);
+  }
 
+  scheduler = setTimeout(sendDueReminders, 10000);
   console.log("Reminder scheduler started.");
-}
-
-// Get reminders that still have a scheduled time.
-function getUpcomingRemindersForAll() {
-  return reminderStore.getAllReminders().filter(
-    (reminder) => reminder.nextRun !== null
-  );
 }

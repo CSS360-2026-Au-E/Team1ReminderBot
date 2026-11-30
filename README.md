@@ -6,34 +6,32 @@ A Discord bot that helps study groups remember what matters. Set a reminder with
 
 | Command | What it does |
 |---|---|
-| `/remind amount unit message` | Sets a quick reminder after a chosen amount of time, for example `amount:30 unit:Minutes`. |
-| `/reminder message amount unit [place]` | Sets a reminder after a chosen amount of time. The optional `before` option adds early reminders, and `place` attaches a place such as `Library`. |
-| `/reminder message date [place]` | Sets a reminder for a date and time in Pacific time, for example `date:2026-11-05 14:30`. The optional `place` attaches a place. |
-| `before` option on `/reminder` | Adds up to five early reminders, for example `before:1d, 30m, 10m`. |
-| `place` option on `/reminder` | Attaches a manually entered place to the reminder, such as `Library` or `Grocery Store`. |
-| `/place-reminders place` | Shows your upcoming reminders for the selected place. |
-| `/repeatreminder message repeat minutes` | Sets a daily or weekly reminder, starting after a chosen number of minutes. |
-| `/reminders` | Shows your upcoming and past reminders. Use its button to mark an upcoming reminder done. |
-| `/ping` | Checks whether the bot is online and shows its latency. |
-| `/testwelcome [user]` | Replays the welcome message for a new member. |
+| `/reminder` | Opens a Pacific-time calendar. Choose a date to set the time, or select **After a delay** for a quick reminder. For early pings, enter amounts and choose the unit. |
+| `/repeatreminder message repeat minutes` | A daily or weekly reminder, starting in a set number of minutes |
+| `/reminders` | View your upcoming and past reminders |
+| `/ping` | Check the bot is online and see its latency |
+| `/testwelcome [user]` | Replay the welcome message a new member gets |
 
 The bot also welcomes new members when they join the server.
 
 ## Known limits
 
-- Reminders are kept in memory. If the bot restarts, saved reminders are lost.
-- Place names are entered manually. The bot does not detect arrival or use GPS.
-- Place matching ignores capitalization and extra spaces.
-- Dates are read as Pacific time. Discord shows confirmed times in each person's own time zone.
+- Dates are read as Pacific time. Discord shows the confirmed times in each person's own time zone.
 - Reminders are sent by DM, so members need DMs from server members turned on.
 
 ## Running it
 
-1. Copy your bot token into a `.env` file as `TOKEN=...`. Never commit the token.
-2. Install dependencies with `npm install`.
-3. Start the bot with `npm start`.
+Use Node.js 24 for local development.
 
-Run the tests with `npm test`. Build the bot with `npm run build`. Tests also run on pull requests.
+1. Copy your bot token into a `.env` file as `TOKEN=...` (never commit it).
+2. `npm install`
+3. `npm start`
+
+SQLite stores reminders and delivery history in `data/reminders.sqlite` by default. Set `REMINDER_DB_PATH` to choose a different file. If the bot is offline when a reminder is due, it sends it after startup. A recurring reminder sends one catch-up DM and then resumes its regular schedule.
+
+For a single bot instance on Docker, run `docker compose up -d --build` from this directory with your `TOKEN` in `.env`. Run the same command after updating the code. Compose reuses the `team1reminderbot-data` volume, mounted at `/data`, across container replacements. Avoid `docker compose down -v`, which deletes the volume and its reminders. If you deploy the image from Docker Hub directly, mount that same named volume at `/data` each time.
+
+Run the tests with `npm test`. They use an in-memory database and also run on every pull request.
 
 ## Project status
 

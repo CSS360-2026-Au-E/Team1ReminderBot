@@ -16,8 +16,9 @@ describe("Snooze reminder", function () {
     const result = store.snoozeReminder(userId, reminder.id);
 
     assert.equal(result, true);
-    assert.ok(reminder.nextRun >= before + 300000);
-    assert.ok(reminder.nextRun <= Date.now() + 300000);
+    const [snoozed] = store.getUpcomingReminders(userId);
+    assert.ok(snoozed.nextRun >= before + 300000);
+    assert.ok(snoozed.nextRun <= Date.now() + 300000);
   });
 
   it("does not let another user snooze the reminder", function () {
