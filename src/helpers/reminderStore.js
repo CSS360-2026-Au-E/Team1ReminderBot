@@ -12,6 +12,7 @@ if (databasePath !== ":memory:") {
 }
 
 const db = new DatabaseSync(databasePath);
+db.exec("PRAGMA busy_timeout = 5000");
 db.exec(`
   CREATE TABLE IF NOT EXISTS reminders (
     id TEXT PRIMARY KEY,
@@ -20,16 +21,34 @@ db.exec(`
     nextRun INTEGER,
     repeat TEXT NOT NULL,
     history TEXT NOT NULL DEFAULT '[]',
-    completedAt INTEGER
+    completedAt INTEGER,
+    place TEXT
   );
   CREATE INDEX IF NOT EXISTS reminders_by_user ON reminders (userId);
   CREATE INDEX IF NOT EXISTS reminders_by_next_run ON reminders (nextRun)
     WHERE nextRun IS NOT NULL;
 `);
 
+const tableInfo = db.prepare("PRAGMA table_info(reminders)");
+const hasPlaceColumn = () => tableInfo.all().some((column) => column.name === "place");
+
+if (!hasPlaceColumn()) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    // Recheck after acquiring the write lock in case another process migrated first.
+    if (!hasPlaceColumn()) {
+      db.exec("ALTER TABLE reminders ADD COLUMN place TEXT");
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 const insert = db.prepare(`
-  INSERT INTO reminders (id, userId, message, nextRun, repeat)
-  VALUES (?, ?, ?, ?, ?)
+  INSERT INTO reminders (id, userId, message, nextRun, repeat, place)
+  VALUES (?, ?, ?, ?, ?, ?)
 `);
 const byUser = db.prepare("SELECT * FROM reminders WHERE userId = ? ORDER BY rowid");
 const upcoming = db.prepare(`
@@ -63,7 +82,7 @@ function readReminder(row) {
 
 function addReminder(userId, message, time, repeat = "none", place = null) {
   const reminder = {
-    id: `${Date.now()}-${Math.random()}`,
+    id: randomUUID(),
     userId,
     message,
     place: typeof place === "string" ? place.trim() || null : null,
@@ -81,9 +100,8 @@ function addReminder(userId, message, time, repeat = "none", place = null) {
     throw new Error("Invalid repeat option");
   }
 
-  const id = randomUUID();
-  insert.run(id, userId, message, nextRun, repeat);
-  return { id, userId, message, nextRun, repeat, history: [], completedAt: null };
+  insert.run(reminder.id, userId, message, reminder.nextRun, repeat, reminder.place);
+  return reminder;
 }
 
 function getUpcomingReminders(userId) {
@@ -95,34 +113,13 @@ function getUpcomingRemindersByPlace(userId, place) {
 
   if (!normalizedPlace) return [];
 
-  return reminders.filter(
-    (reminder) =>
-      reminder.userId === userId &&
-      reminder.nextRun !== null &&
-      typeof reminder.place === "string" &&
-      reminder.place.trim().toLowerCase() === normalizedPlace
+  return getUpcomingReminders(userId).filter(
+    (reminder) => reminder.place?.trim().toLowerCase() === normalizedPlace
   );
 }
 
-function getPastReminders(userId) {
-  return reminders
-    .filter((reminder) => reminder.userId === userId)
-    .flatMap((reminder) => [
-      ...reminder.history.map((time) => ({
-        message: reminder.message,
-        time,
-        status: "sent",
-      })),
-      ...(reminder.completedAt
-        ? [
-            {
-              message: reminder.message,
-              time: reminder.completedAt,
-              status: "done",
-            },
-          ]
-        : []),
-    ]);
+function getDueReminders(now = Date.now()) {
+  return due.all(now).map(readReminder);
 }
 
 function isReminderStillScheduled(reminder) {
