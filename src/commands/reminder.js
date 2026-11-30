@@ -14,8 +14,9 @@ const beforeUnits = [
   { label: "Days", value: "d" },
 ];
 
-// Discord renders these timestamps in each viewer's time zone.
-const discordTime = (ms) => `<t:${Math.floor(ms / 1000)}:f> (<t:${Math.floor(ms / 1000)}:R>)`;
+// Discord renders <t:...> in each viewer's own time zone.
+const discordTime = (ms) =>
+  `<t:${Math.floor(ms / 1000)}:f> (<t:${Math.floor(ms / 1000)}:R>)`;
 
 function readTiming(text) {
   const duration = /^(?:in\s+)?([1-9]\d*)\s*(s|m|h|d|seconds?|minutes?|hours?|days?)$/i.exec(text);
@@ -128,22 +129,35 @@ const command = {
         before: readBefore(fields),
       });
     } catch (error) {
-      await interaction.reply({ content: error.message, flags: MessageFlags.Ephemeral });
+      await interaction.reply({
+        content: error.message,
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
 
     for (const { time, label } of plan.times) {
       const text = label === "at the event" ? message : `${message} (${label})`;
+      addReminder(interaction.user.id, text, time, "none", place);
       reminderStore.addReminder(interaction.user.id, text, time);
     }
 
-    const lines = plan.times.map(({ time, label }) => `- ${discordTime(time)}, ${label}`);
+    const lines = plan.times.map(
+      ({ time, label }) => `- ${discordTime(time)}, ${label}`
+    );
+
     if (plan.skipped.length) {
-      lines.push(`Skipped ${plan.skipped.join(", ")} before, since that time already passed.`);
+      lines.push(
+        `Skipped ${plan.skipped.join(", ")} before, since that time already passed.`
+      );
     }
 
+    const placeText = place ? ` at **${place}**` : "";
+
     await interaction.reply({
-      content: `Reminder set for "${message}". I'll DM you:\n${lines.join("\n")}`,
+      content: `Reminder set for "${message}"${placeText}. I'll DM you:\n${lines.join(
+        "\n"
+      )}`,
       flags: MessageFlags.Ephemeral,
       allowedMentions: { parse: [] },
     });

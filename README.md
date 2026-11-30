@@ -2,7 +2,7 @@
 
 A Discord bot that helps study groups remember what matters. Set a reminder with a slash command, add early pings before the event, and the bot DMs you when it's time.
 
-## Commands (v2.0)
+## Commands
 
 | Command | What it does |
 |---|---|
@@ -39,13 +39,12 @@ For a single bot instance on Docker, run `docker compose up -d --build` from thi
 
 Run the tests with `npm test`. They use an in-memory database and also run on every pull request.
 
-## Project Status
+## Project status
 
-- v1.0 released (Bot Project Task 3): reminders by time or date, early pings, recurring reminders, reminder history.
+- **v1.0 released** for Bot Project Task 3: reminders by time or date, early reminders, recurring reminders, and reminder history.
+- **v2.0 in progress** for Bot Project Task 6: reminders can have a place, and `/place-reminders` shows the caller's upcoming reminders for that place. Users can mark reminders done with `/reminders`.
 
-- v2.0 in preparation (Bot Project Task 6): SQLite persistence, calendar picker, reminder statistics, search, clear, help, about, and dependency security improvements.
-
-## Team Members
+## Team members
 
 - Khang Nguyen
 - Tarang (TJ) Jammalamadaka

@@ -50,15 +50,30 @@ const snooze = db.prepare(`
   UPDATE reminders SET nextRun = ?
   WHERE userId = ? AND id = ? AND completedAt IS NULL
 `);
+const edit = db.prepare(`
+  UPDATE reminders SET message = ?
+  WHERE userId = ? AND id = ? AND nextRun IS NOT NULL
+`);
+
 const clear = db.prepare("DELETE FROM reminders WHERE userId = ? AND completedAt IS NOT NULL");
 
 function readReminder(row) {
   return { ...row, history: JSON.parse(row.history) };
 }
 
-function addReminder(userId, message, time, repeat = "none") {
-  const nextRun = new Date(time).getTime();
-  if (!Number.isFinite(nextRun)) {
+function addReminder(userId, message, time, repeat = "none", place = null) {
+  const reminder = {
+    id: `${Date.now()}-${Math.random()}`,
+    userId,
+    message,
+    place: typeof place === "string" ? place.trim() || null : null,
+    nextRun: new Date(time).getTime(),
+    repeat,
+    history: [],
+    completedAt: null,
+  };
+
+  if (!Number.isFinite(reminder.nextRun)) {
     throw new Error("Invalid reminder date");
   }
 
@@ -75,8 +90,39 @@ function getUpcomingReminders(userId) {
   return upcoming.all(userId).map(readReminder);
 }
 
-function getDueReminders(now = Date.now()) {
-  return due.all(now).map(readReminder);
+function getUpcomingRemindersByPlace(userId, place) {
+  const normalizedPlace = String(place ?? "").trim().toLowerCase();
+
+  if (!normalizedPlace) return [];
+
+  return reminders.filter(
+    (reminder) =>
+      reminder.userId === userId &&
+      reminder.nextRun !== null &&
+      typeof reminder.place === "string" &&
+      reminder.place.trim().toLowerCase() === normalizedPlace
+  );
+}
+
+function getPastReminders(userId) {
+  return reminders
+    .filter((reminder) => reminder.userId === userId)
+    .flatMap((reminder) => [
+      ...reminder.history.map((time) => ({
+        message: reminder.message,
+        time,
+        status: "sent",
+      })),
+      ...(reminder.completedAt
+        ? [
+            {
+              message: reminder.message,
+              time: reminder.completedAt,
+              status: "done",
+            },
+          ]
+        : []),
+    ]);
 }
 
 function isReminderStillScheduled(reminder) {
@@ -142,9 +188,17 @@ function clearCompletedReminders(userId) {
   return clear.run(userId).changes;
 }
 
+function editReminder(userId, reminderId, message) {
+  if (typeof message !== "string" || !message.trim()) return false;
+  if (message.trim().length > 200) return false;
+  return edit.run(message.trim(), userId, reminderId).changes > 0;
+}
+
 module.exports = {
+  editReminder,
   addReminder,
   getUpcomingReminders,
+  getUpcomingRemindersByPlace,
   getDueReminders,
   isReminderStillScheduled,
   getPastReminders,
