@@ -3,7 +3,8 @@ import reminderStore from "../helpers/reminderStore.js";
 const event = {
   name: "interactionCreate",
   async execute(interaction, client) {
-    if (interaction.isButton() && interaction.customId.startsWith("reminders:")) {
+    if ((interaction.isButton() && interaction.customId.startsWith("reminders:")) ||
+        (interaction.customId?.startsWith("reminders:results:") && interaction.isModalSubmit())) {
       const remindersCommand = client.commands.get("reminders");
       if (!remindersCommand?.handleButton) return;
 

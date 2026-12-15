@@ -44,7 +44,7 @@ flowchart LR
 ```
 
 ### Explanation
-When a user runs /reminders, Discord sends the interaction and user ID to src/commands/reminders.js. The command requests that user's active reminders and history from src/helpers/reminderStore.js, formats the results, and replies privately with a Mark done button for each active reminder.
+When a user runs /reminders, Discord sends the interaction and user ID to src/commands/reminders.js. The command requests that user's upcoming reminders and counts from src/helpers/reminderStore.js. The private reply offers completion buttons, keyword search across all reminders, and a confirmation step before clearing completed reminders.
 
 When the user clicks Mark done, src/events/interactionCreate.js routes the button interaction to the reminders command. The store checks that the reminder belongs to the clicking user, removes it from the active list, and records when it was marked done. The bot refreshes the private list to show the updated state. The SQLite database preserves reminder state across restarts. Docker deployments mount a persistent volume for the database.
 
