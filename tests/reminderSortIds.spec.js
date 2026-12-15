@@ -35,6 +35,6 @@ describe("Reminder sorting and IDs", function () {
 
     const content = await getReply(userId);
 
-    assert.ok(content.includes(`ID: ${reminder.id}`));
+    assert.ok(content.includes(`ID: ${reminder.shortId}`));
   });
 });

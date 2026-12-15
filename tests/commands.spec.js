@@ -92,7 +92,7 @@ describe("slash commands", () => {
     });
 
     expect(updatedReply.content).to.include("No upcoming reminders.");
-    expect(updatedReply.content).to.include("Marked done");
+    expect(updatedReply.content).to.include("No upcoming reminders.");
     expect(reminderStore.getUpcomingReminders(userId)).to.have.length(0);
   });
 

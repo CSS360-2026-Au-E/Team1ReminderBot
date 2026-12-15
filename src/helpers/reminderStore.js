@@ -1,4 +1,4 @@
-const { randomUUID } = require("node:crypto");
+const { randomUUID, randomBytes } = require("node:crypto");
 const { mkdirSync } = require("node:fs");
 const { dirname } = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
@@ -46,9 +46,61 @@ if (!hasPlaceColumn()) {
   }
 }
 
+
+// Persistent short IDs preserve existing internal UUIDs.
+function createShortId() {
+  return randomBytes(4).toString("hex");
+}
+
+db.exec("BEGIN IMMEDIATE");
+try {
+  if (!tableInfo.all().some(column => column.name === "shortId")) {
+    db.exec("ALTER TABLE reminders ADD COLUMN shortId TEXT");
+  }
+
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS reminders_short_id
+    ON reminders (shortId)
+  `);
+
+  const missing = db.prepare(
+    "SELECT id FROM reminders WHERE shortId IS NULL"
+  );
+  const lookup = db.prepare(
+    "SELECT id FROM reminders WHERE shortId = ?"
+  );
+  const assign = db.prepare(
+    "UPDATE reminders SET shortId = ? WHERE id = ?"
+  );
+
+  for (const row of missing.all()) {
+    let shortId;
+    do {
+      shortId = createShortId();
+    } while (lookup.get(shortId));
+
+    assign.run(shortId, row.id);
+  }
+
+  db.exec("COMMIT");
+} catch (error) {
+  db.exec("ROLLBACK");
+  throw error;
+}
+
+const resolveShortId = db.prepare(
+  "SELECT id FROM reminders WHERE userId = ? AND shortId = ?"
+);
+
+function resolveReminderId(userId, reminderId) {
+  if (typeof reminderId !== "string") return reminderId;
+  const value = reminderId.trim();
+  return resolveShortId.get(userId, value.toLowerCase())?.id || value;
+}
+
 const insert = db.prepare(`
-  INSERT INTO reminders (id, userId, message, nextRun, repeat, place)
-  VALUES (?, ?, ?, ?, ?, ?)
+  INSERT INTO reminders (id, userId, message, nextRun, repeat, place, shortId)
+  VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(shortId) DO NOTHING
 `);
 const byUser = db.prepare("SELECT * FROM reminders WHERE userId = ? ORDER BY rowid");
 const upcoming = db.prepare(`
@@ -83,6 +135,7 @@ function readReminder(row) {
 function addReminder(userId, message, time, repeat = "none", place = null) {
   const reminder = {
     id: randomUUID(),
+    shortId: createShortId(),
     userId,
     message,
     place: typeof place === "string" ? place.trim() || null : null,
@@ -100,7 +153,12 @@ function addReminder(userId, message, time, repeat = "none", place = null) {
     throw new Error("Invalid repeat option");
   }
 
-  insert.run(reminder.id, userId, message, reminder.nextRun, repeat, reminder.place);
+  while (!insert.run(
+    reminder.id, userId, message, reminder.nextRun,
+    repeat, reminder.place, reminder.shortId
+  ).changes) {
+    reminder.shortId = createShortId();
+  }
   return reminder;
 }
 
@@ -140,7 +198,7 @@ function getPastReminders(userId) {
 }
 
 function markReminderDone(userId, reminderId) {
-  return complete.run(Date.now(), userId, reminderId).changes > 0;
+  return complete.run(Date.now(), userId, resolveReminderId(userId, reminderId)).changes > 0;
 }
 
 function markReminderFired(reminder, now = Date.now()) {
@@ -158,7 +216,7 @@ function markReminderFired(reminder, now = Date.now()) {
 
 function snoozeReminder(userId, reminderId, minutes = 5) {
   if (!Number.isFinite(minutes) || minutes <= 0) return false;
-  return snooze.run(Date.now() + minutes * 60 * 1000, userId, reminderId).changes > 0;
+  return snooze.run(Date.now() + minutes * 60 * 1000, userId, resolveReminderId(userId, reminderId)).changes > 0;
 }
 
 function getReminderStats(userId) {
@@ -188,7 +246,7 @@ function clearCompletedReminders(userId) {
 function editReminder(userId, reminderId, message) {
   if (typeof message !== "string" || !message.trim()) return false;
   if (message.trim().length > 200) return false;
-  return edit.run(message.trim(), userId, reminderId).changes > 0;
+  return edit.run(message.trim(), userId, resolveReminderId(userId, reminderId)).changes > 0;
 }
 
 module.exports = {

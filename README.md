@@ -8,7 +8,7 @@ A Discord bot that helps study groups remember what matters. Set a reminder with
 |---|---|
 | `/reminder` | Opens a Pacific-time calendar. Choose a date to set the time, or select **After a delay** for a quick reminder. For calendar reminders, enter early offsets such as 15m or 1h. For quick reminders, enter amounts and choose the unit. Both forms support an optional place. |
 | `/repeatreminder message repeat minutes` | A daily or weekly reminder, starting in a set number of minutes |
-| `/reminders` | View your upcoming and past reminders |
+| `/reminders` | View your upcoming reminders with short IDs |
 | `/ping` | Check the bot is online and see its latency |
 | `/testwelcome [user]` | Replay the welcome message a new member gets |
 

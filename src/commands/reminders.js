@@ -6,13 +6,12 @@ import {
 } from "discord.js";
 import reminderStore from "../helpers/reminderStore.js";
 
-const { getUpcomingReminders, getPastReminders, markReminderDone } = reminderStore;
+const { getUpcomingReminders, markReminderDone } = reminderStore;
 const REMINDERS_PER_PAGE = 4;
 
 function createReply(userId, requestedPage = 0) {
   const upcoming = [...getUpcomingReminders(userId)]
     .sort((a, b) => a.nextRun - b.nextRun);
-  const past = getPastReminders(userId);
   const pageCount = Math.max(1, Math.ceil(upcoming.length / REMINDERS_PER_PAGE));
   const page = Math.min(Math.max(0, requestedPage), pageCount - 1);
   const pageReminders = upcoming.slice(
@@ -24,19 +23,10 @@ function createReply(userId, requestedPage = 0) {
     ? pageReminders
         .map(
           (reminder) =>
-            `- ${reminder.message} (ID: ${reminder.id}) (Next: ${new Date(reminder.nextRun).toLocaleString()})`
+            `- ${reminder.message} (ID: ${reminder.shortId}) (Next: ${new Date(reminder.nextRun).toLocaleString()})`
         )
         .join("\n")
     : "No upcoming reminders.";
-
-  const pastText = past.length
-    ? past
-        .map(
-          (reminder) =>
-            `- ${reminder.message} (${reminder.status === "done" ? "Marked done" : "Sent"}: ${new Date(reminder.time).toLocaleString()})`
-        )
-        .join("\n")
-    : "No past reminders.";
 
   const components = pageReminders.map((reminder) =>
     new ActionRowBuilder().addComponents(
@@ -65,7 +55,7 @@ function createReply(userId, requestedPage = 0) {
   }
 
   return {
-    content: `**Upcoming Reminders** (${page + 1}/${pageCount})\n${upcomingText}\n\n**Past Reminders**\n${pastText}`,
+    content: `**Upcoming Reminders** (${page + 1}/${pageCount})\n${upcomingText}`,
     components,
     ephemeral: true,
   };
@@ -74,7 +64,7 @@ function createReply(userId, requestedPage = 0) {
 const command = {
   data: new SlashCommandBuilder()
     .setName("reminders")
-    .setDescription("View your upcoming and past reminders"),
+    .setDescription("View your upcoming reminders"),
 
   async execute(interaction) {
     await interaction.reply(createReply(interaction.user.id));
