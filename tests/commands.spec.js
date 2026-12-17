@@ -77,7 +77,7 @@ describe("slash commands", () => {
 
     expect(listReply.content).to.include("Review architecture");
     expect(listReply.ephemeral).to.equal(true);
-    expect(listReply.components).to.have.length(1);
+    expect(listReply.components).to.have.length(2);
 
     const button = listReply.components[0].toJSON().components[0];
     expect(button.custom_id).to.include(`reminders:done:${reminder.id}`);
@@ -92,7 +92,7 @@ describe("slash commands", () => {
     });
 
     expect(updatedReply.content).to.include("No upcoming reminders.");
-    expect(updatedReply.content).to.include("No upcoming reminders.");
+    expect(updatedReply.content).to.include("Pending: 0 · Completed: 1");
     expect(reminderStore.getUpcomingReminders(userId)).to.have.length(0);
   });
 

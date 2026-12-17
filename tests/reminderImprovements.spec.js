@@ -128,7 +128,7 @@ describe("Version 2.1 reminder improvements", function () {
     assert.ok(
       response.content.includes("No upcoming reminders.")
     );
-    assert.equal(response.components.length, 0);
+    assert.equal(response.components[0].toJSON().components[0].label, "Search");
   });
 
   it("does not display another user's reminders", async function () {
