@@ -12,7 +12,7 @@ const command = {
       .join("\n");
 
     await interaction.reply({
-      content: `**Reminder Bot Help**\n\n${commands}\n\n**Getting started:**\nUse /reminder to create a reminder.\nUse /reminders to view and manage your reminders.\nChoose a calendar date or After a delay, then complete the reminder form. You can also enter an optional place.`,
+      content: `**Reminder Bot Help**\n\n${commands}\n\n**Getting started:**\nUse /reminder to create a reminder.\nUse /reminders to view and manage your reminders.\nUse /studypoll to suggest study times and vote with your group.\nChoose a calendar date or After a delay, then complete the reminder form. You can also enter an optional place.`,
       ephemeral: true,
     });
   },

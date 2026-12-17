@@ -59,6 +59,32 @@ const event = {
       return;
     }
 
+        if (
+      interaction.isButton() &&
+      interaction.customId.startsWith("studypoll:")
+    ) {
+      const studyPollCommand = client.commands.get("studypoll");
+      if (!studyPollCommand?.handleButton) return;
+
+      try {
+        await studyPollCommand.handleButton(interaction);
+      } catch (error) {
+        console.error("Error handling study poll button:", error);
+        const reply = {
+          content: "Something went wrong updating that poll.",
+          ephemeral: true,
+        };
+
+        if (interaction.replied || interaction.deferred) {
+          await interaction.followUp(reply);
+        } else {
+          await interaction.reply(reply);
+        }
+      }
+
+      return;
+    }
+
     const isForm = interaction.isModalSubmit();
     const isCalendar = (interaction.isButton() || interaction.isStringSelectMenu()) &&
       interaction.customId.startsWith(calendarId);
