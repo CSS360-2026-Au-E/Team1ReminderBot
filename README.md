@@ -16,6 +16,7 @@ A Discord bot that helps study groups remember what matters. Set a reminder with
 | `/about` | View bot information and version |
 | `/editreminder` | Edit an upcoming reminder using its ID |
 | `/place-reminders` | View upcoming reminders for a specific place |
+| `/studypoll` | Create a poll with 2–5 study time options; members can vote and the creator can close it. |
 
 The bot also welcomes new members when they join the server.
 
