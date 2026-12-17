@@ -8,7 +8,7 @@ A Discord bot that helps study groups remember what matters. Set a reminder with
 |---|---|
 | `/reminder` | Opens a Pacific-time calendar. Choose a date to set the time, or select **After a delay** for a quick reminder. For calendar reminders, enter early offsets such as 15m or 1h. For quick reminders, enter amounts and choose the unit. Both forms support an optional place. |
 | `/repeatreminder message repeat minutes` | A daily or weekly reminder, starting in a set number of minutes |
-| `/reminders` | View upcoming and completed reminders and counts, search by keyword, mark reminders done, or confirm clearing completed reminders |
+| `/reminders` | View upcoming reminders with short IDs and access statistics, search, and completed reminder management through a menu |
 | `/ping` | Check the bot is online and see its latency |
 | `/testwelcome [user]` | Replay the welcome message a new member gets |
 
@@ -16,6 +16,8 @@ A Discord bot that helps study groups remember what matters. Set a reminder with
 | `/about` | View bot information and version |
 | `/editreminder` | Edit an upcoming reminder using its ID |
 | `/place-reminders` | View upcoming reminders for a specific place |
+| `/remindertomorrow` | View reminders scheduled for tomorrow |
+| `/reminderduplicate id date` | Copy an existing reminder to a new Pacific date and time |
 | `/studypoll` | Create a poll with 2–5 study time options; members can vote and the creator can close it. |
 
 The bot also welcomes new members when they join the server.
@@ -42,7 +44,9 @@ Run the tests with `npm test`. They use an in-memory database and also run on ev
 ## Project status
 
 - **v1.0 released** for Bot Project Task 3: reminders by time or date, early reminders, recurring reminders, and reminder history.
-- **v2.0 release preparation** for Bot Project Task 6: reminders can have a place, and `/place-reminders` shows the caller's upcoming reminders for that place. Users can mark reminders done, edit reminder messages, search reminders, view statistics, clear completed reminders, and access help and version information. Reminders persist in SQLite.
+- **v2.0 released** for Bot Project Task 6: reminders can have a place, and `/place-reminders` shows the caller's upcoming reminders for that place. Users can mark reminders done, edit reminder messages, search reminders, view statistics, clear completed reminders, and access help and version information. Reminders persist in SQLite.
+
+- **v2.1** for Bot Project Task 7: shorter reminder IDs, an upcoming-only reminder list, consolidated reminder management, reminder duplication, tomorrow's reminders, and group study time polls.
 
 ## Team members
 
